@@ -5,10 +5,16 @@ import { cn } from '@/lib/utils';
 interface BrandLogoProps {
   to?: string;
   compact?: boolean;
+  inverted?: boolean;
   className?: string;
 }
 
-export function BrandLogo({ to = ROUTES.landing, compact = false, className }: BrandLogoProps) {
+export function BrandLogo({
+  to = ROUTES.landing,
+  compact = false,
+  inverted = false,
+  className,
+}: BrandLogoProps) {
   return (
     <Link
       to={to}
@@ -30,7 +36,12 @@ export function BrandLogo({ to = ROUTES.landing, compact = false, className }: B
         </svg>
       </span>
       {!compact ? (
-        <span className="text-[15px] font-semibold tracking-tight text-foreground">
+        <span
+          className={cn(
+            'text-[15px] font-semibold tracking-tight',
+            inverted ? 'text-white' : 'text-foreground',
+          )}
+        >
           {APP_NAME}
         </span>
       ) : null}

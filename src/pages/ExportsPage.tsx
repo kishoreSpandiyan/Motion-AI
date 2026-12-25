@@ -6,6 +6,7 @@ import {
   Download,
   FileCode2,
   FileJson,
+  Film,
   Trash2,
 } from 'lucide-react';
 import { deleteExportRecord, loadAllExports } from '@/lib/db';
@@ -116,12 +117,24 @@ export function ExportsPage() {
     <PageTransition className="space-y-8">
       <PageHeader
         title="Exports"
-        description="Local history of versioned JSON motion sequences and reload-verified animated GLB files."
+        description="Local history of versioned JSON motion sequences, reload-verified animated GLB rigs, and H.264 MP4 videos."
         badge={<Badge variant="outline">{exportsList.length} records</Badge>}
       />
 
-      {/* Only Supported Formats Shown */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* Supported Export Formats */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <div className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-primary ring-1 ring-border-accent">
+              <Film className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <CardTitle>MP4 Video</CardTitle>
+            <CardDescription>
+              Browser-encoded H.264 .mp4 video at 720p or 1080p (30 FPS) preserving exact timing
+              and your chosen 3D camera angle.
+            </CardDescription>
+          </CardHeader>
+        </Card>
         <Card>
           <CardHeader>
             <div className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-primary ring-1 ring-border-accent">
@@ -141,8 +154,8 @@ export function ExportsPage() {
             </div>
             <CardTitle>Animated GLB</CardTitle>
             <CardDescription>
-              Binary glTF animation clips for supported rigs (Unit-M Robot and Shibu
-              Cartoon), verified via GLTFLoader reload before download.
+              Binary glTF animation clips for supported rigs (Unit-M Robot, Shibu Cartoon, and
+              Realistic Human), verified via GLTFLoader reload before download.
             </CardDescription>
           </CardHeader>
         </Card>

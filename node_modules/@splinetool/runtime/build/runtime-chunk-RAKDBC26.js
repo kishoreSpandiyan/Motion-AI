@@ -1,0 +1,1 @@
+var a=[3,4,8,9];function e(e){for(let s of a)e.enable(s)}var s=5,o=3,r=32,f=.98;export{e as a,s as b,o as c,r as d,f as e};

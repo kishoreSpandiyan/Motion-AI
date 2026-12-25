@@ -111,6 +111,36 @@
   animation: progress-indeterminate 1.4s ease-in-out infinite;
 }
 
+@keyframes spotlight {
+  0% {
+    opacity: 0;
+    transform: translate(-72%, -62%) scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -40%) scale(1);
+  }
+}
+
+.animate-spotlight {
+  animation: spotlight 2s ease 0.35s 1 forwards;
+}
+
+@keyframes spline-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spline-loader {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  border: 3px solid rgba(167, 139, 250, 0.25);
+  border-top-color: var(--color-primary);
+  animation: spline-spin 0.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -121,6 +151,16 @@
     transform: translateX(0);
     width: 100%;
     opacity: 0.45;
+  }
+
+  .animate-spotlight {
+    animation: none;
+    opacity: 0.7;
+    transform: translate(-50%, -40%) scale(1);
+  }
+
+  .spline-loader {
+    animation: none;
   }
 }
 

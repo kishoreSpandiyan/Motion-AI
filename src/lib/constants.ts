@@ -94,9 +94,19 @@ export const CHARACTERS: CharacterDefinition[] = [
   {
     id: 'cartoon',
     name: 'Shibu Cartoon',
-    subtitle: 'Skinned 3D Character',
+    subtitle: 'Stylized 3D Cartoon',
     description:
-      'CC0-licensed rigged, textured, and skinned stylized 3D humanoid (Sendagaya Shibu) driven by real captured motion.',
+      'CC0-licensed rigged, textured, and skinned stylized 3D cartoon humanoid (Sendagaya Shibu, 54 bones) driven by real captured motion.',
+    rigType: 'glb',
+    availableInPhase: 'Active',
+    supportsGlbExport: true,
+  },
+  {
+    id: 'realistic',
+    name: 'Realistic Human',
+    subtitle: 'Skinned Athletic Human',
+    description:
+      'MIT-licensed realistic rigged, textured, and skinned 3D humanoid (Microsoft Rocketbox, 80-bone Biped rig, 917 KB) driven by real captured motion.',
     rigType: 'glb',
     availableInPhase: 'Active',
     supportsGlbExport: true,

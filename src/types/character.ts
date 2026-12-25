@@ -1,4 +1,4 @@
-export type CharacterId = 'skeleton' | 'robot' | 'cartoon';
+export type CharacterId = 'skeleton' | 'robot' | 'cartoon' | 'realistic';
 
 export interface CharacterDefinition {
   id: CharacterId;

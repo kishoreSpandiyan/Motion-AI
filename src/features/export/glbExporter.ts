@@ -16,6 +16,8 @@ import {
 } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Quaternion, Vector3, type Object3D } from 'three';
 import type { MotionSequence } from '@/types';
 import {
   retargetPoseFrame,
@@ -25,6 +27,17 @@ import {
   type Quat,
   type VrmHumanoidBoneKey,
 } from '@/features/retargeting';
+import {
+  BIPED_CHILD_HINT_NAMES,
+  BIPED_NODE_NAMES,
+  BIPED_PARENT_KEY,
+  BIPED_SOLVE_ORDER,
+  buildTorsoBasis,
+  retargetBipedPoseFrame,
+  type BipedBoneKey,
+  type BipedRestBoneSnapshot,
+  type BipedRestProfile,
+} from '@/features/retargeting/bipedRetargeting';
 import type { ArticulatedCharacterStyle } from '@/features/viewer3d/ArticulatedCharacter3D';
 import { sanitizeExportFileName } from './jsonExporter';
 
@@ -47,7 +60,7 @@ export interface GlbExportResult {
   verification: GlbVerificationReport;
 }
 
-interface ExportRigBundle {
+export interface ExportRigBundle {
   root: Group;
   bones: Record<HumanoidBoneName, Group>;
   pelvisY: number;
@@ -73,7 +86,7 @@ function makeGeo<T extends BufferGeometry>(registry: BufferGeometry[], geo: T): 
  * Builds an articulated Three.js character rig matching Unit-M Robot or Pipo Cartoon
  * using the exact standardized bone names expected by MotionCraft AI retargeting.
  */
-function buildExportCharacterRig(style: ArticulatedCharacterStyle): ExportRigBundle {
+export function buildExportCharacterRig(style: ArticulatedCharacterStyle): ExportRigBundle {
   const geometries: BufferGeometry[] = [];
   const materials: Material[] = [];
   const isRobot = style === 'robot';
@@ -320,6 +333,8 @@ function pushQuat(target: number[], q: Quat): void {
   target.push(q.x, q.y, q.z, q.w);
 }
 
+export type ExportableGlbCharacter = ArticulatedCharacterStyle | 'realistic';
+
 async function exportAndVerifySkinnedCartoonGlb(options: {
   projectName: string;
   sequence: MotionSequence;
@@ -336,16 +351,17 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync('/models/cartoon-shibu.glb');
   const root = gltf.scene;
-
   const boneList = Object.keys(VRM_NODE_NAMES) as VrmHumanoidBoneKey[];
-  const bones: Partial<Record<VrmHumanoidBoneKey, ReturnType<typeof root.getObjectByName>>> = {};
+  const bones: Partial<Record<VrmHumanoidBoneKey, Object3D>> = {};
   for (const key of boneList) {
-    bones[key] = root.getObjectByName(VRM_NODE_NAMES[key]);
+    const node = root.getObjectByName(VRM_NODE_NAMES[key]);
+    if (node) bones[key] = node;
   }
   const hipsNode = bones.hips;
   if (!hipsNode) {
-    throw new Error('Cartoon GLB skeleton missing required root bone J_Bip_C_Hips.');
+    throw new Error('Cartoon GLB skeleton missing required bone J_Bip_C_Hips.');
   }
+
   const restHipsY = hipsNode.position.y;
   const contactSpecs: Array<[string, number]> = [
     ['J_Bip_L_ToeBase', 0.018],
@@ -360,16 +376,13 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
   ];
   const groundContacts = contactSpecs
     .map(([name, clearanceY]) => ({ node: root.getObjectByName(name), clearanceY }))
-    .filter((entry): entry is { node: NonNullable<typeof entry.node>; clearanceY: number } => Boolean(entry.node));
-  const { Vector3 } = await import('three');
+    .filter((entry): entry is { node: Object3D; clearanceY: number } => Boolean(entry.node));
   const scratchPos = new Vector3();
 
   const times: number[] = [];
   const hipsPositions: number[] = [];
   const boneQuats = new Map<VrmHumanoidBoneKey, number[]>();
-  for (const key of boneList) {
-    boneQuats.set(key, []);
-  }
+  for (const key of boneList) boneQuats.set(key, []);
 
   const startTimeMs = validFrames[0]!.timestampMs;
   let lastTimeSec = -1;
@@ -404,14 +417,11 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
   }
 
   if (times.length === 0) {
-    throw new Error('Retargeting produced 0 valid animation keyframes for Cartoon GLB export.');
+    throw new Error('Retargeting produced 0 valid animation keyframes for Shibu Cartoon GLB export.');
   }
 
-  // Restore clean rest pose before serialization
   hipsNode.position.y = restHipsY;
-  for (const key of boneList) {
-    bones[key]?.quaternion.identity();
-  }
+  for (const key of boneList) bones[key]?.quaternion.identity();
   root.updateMatrixWorld(true);
 
   const tracks = [
@@ -433,15 +443,10 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
     -1,
     tracks,
   );
-
   const exporter = new GLTFExporter();
-  const glbBuffer = await exporter.parseAsync(root, {
-    binary: true,
-    animations: [clip],
-  });
-
+  const glbBuffer = await exporter.parseAsync(root, { binary: true, animations: [clip] });
   if (!(glbBuffer instanceof ArrayBuffer) || glbBuffer.byteLength < 1024) {
-    throw new Error('GLTFExporter returned an invalid or empty Cartoon GLB buffer.');
+    throw new Error('GLTFExporter returned an invalid or empty Shibu Cartoon GLB buffer.');
   }
 
   const verifyLoader = new GLTFLoader();
@@ -455,9 +460,8 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
   const primaryClip = reloaded.animations[0];
   const trackCount = primaryClip?.tracks.length ?? 0;
   const durationSec = primaryClip?.duration ?? 0;
-
   if (meshCount === 0 || reloaded.animations.length === 0 || trackCount === 0) {
-    throw new Error('Cartoon GLB verification failed: missing meshes or animation tracks.');
+    throw new Error('Shibu Cartoon GLB verification failed: missing meshes or animation tracks.');
   }
 
   return {
@@ -478,20 +482,235 @@ async function exportAndVerifySkinnedCartoonGlb(options: {
   };
 }
 
+async function exportAndVerifySkinnedAthleteGlb(options: {
+  projectName: string;
+  sequence: MotionSequence;
+}): Promise<GlbExportResult> {
+  const { projectName, sequence } = options;
+  const minVisibility = sequence.smoothing.minVisibility ?? 0.5;
+  const validFrames = sequence.frames.filter(
+    (frame) => frame.detected && frame.worldLandmarks.length === 33,
+  );
+  if (validFrames.length === 0) {
+    throw new Error('Cannot export animated GLB: no detected frames contain 3D world landmarks.');
+  }
+
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await loader.loadAsync('/models/realistic-human.glb');
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+
+  const findNode = (rawName: string): Object3D | undefined =>
+    root.getObjectByName(rawName) ??
+    root.getObjectByName(rawName.replace(/\s+/g, '_')) ??
+    root.getObjectByName(rawName.replace(/\s+/g, ''));
+
+  const bones = {} as Record<BipedBoneKey, Object3D>;
+  for (const key of BIPED_SOLVE_ORDER) {
+    const node = findNode(BIPED_NODE_NAMES[key]);
+    if (!node) {
+      throw new Error(`Athlete GLB missing required bone "${BIPED_NODE_NAMES[key]}".`);
+    }
+    bones[key] = node;
+  }
+
+  const toPlainQ = (q: Quaternion) => ({ x: q.x, y: q.y, z: q.z, w: q.w });
+  const wPos = (node: Object3D | undefined) => {
+    const v = new Vector3();
+    node?.getWorldPosition(v);
+    return { x: v.x, y: v.y, z: v.z };
+  };
+  const wQuat = (node: Object3D | undefined | null) => {
+    const q = new Quaternion();
+    node?.getWorldQuaternion(q);
+    return toPlainQ(q);
+  };
+
+  const lThigh = wPos(bones.leftUpperLeg);
+  const rThigh = wPos(bones.rightUpperLeg);
+  const pPos = wPos(bones.hips);
+  const cPos = wPos(bones.spine2);
+  const restBasis =
+    buildTorsoBasis(lThigh, rThigh, {
+      x: cPos.x - pPos.x,
+      y: cPos.y - pPos.y,
+      z: cPos.z - pPos.z,
+    }) ?? { x: 0, y: 0, z: 0, w: 1 };
+
+  const snapshots = {} as Record<BipedBoneKey, BipedRestBoneSnapshot>;
+  for (const key of BIPED_SOLVE_ORDER) {
+    const node = bones[key];
+    const parentKey = BIPED_PARENT_KEY[key];
+    const parentNode = parentKey ? bones[parentKey] : node.parent;
+    const childHint = BIPED_CHILD_HINT_NAMES[key];
+    const childNode = childHint ? findNode(childHint) : undefined;
+    const p0 = wPos(node);
+    const p1 = childNode ? wPos(childNode) : { x: p0.x, y: p0.y + 0.1, z: p0.z };
+    const isFoot = key === 'leftFoot' || key === 'rightFoot';
+    const dx = p1.x - p0.x;
+    const dy = isFoot ? 0 : p1.y - p0.y;
+    const dz = p1.z - p0.z;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    snapshots[key] = {
+      restLocalQuat: toPlainQ(node.quaternion),
+      restWorldQuat: wQuat(node),
+      restParentWorldQuat: wQuat(parentNode),
+      restWorldDir: len > 1e-4 ? { x: dx / len, y: dy / len, z: dz / len } : { x: 0, y: 1, z: 0 },
+    };
+  }
+  const restProfile: BipedRestProfile = {
+    restBasisWorldQuat: restBasis,
+    modelFacingCorrectionY: 0,
+    bones: snapshots,
+  };
+
+  const restHipsPos = bones.hips.position.clone();
+  const contactSpecs: Array<[string, number]> = [
+    ['Bip01 L Toe0', 0.025],
+    ['Bip01 R Toe0', 0.025],
+    ['Bip01 L Foot', 0.075],
+    ['Bip01 R Foot', 0.075],
+    ['Bip01 L Hand', 0.03],
+    ['Bip01 R Hand', 0.03],
+    ['Bip01 L Calf', 0.05],
+    ['Bip01 R Calf', 0.05],
+    ['Bip01 Pelvis', 0.11],
+  ];
+  const groundContacts = contactSpecs
+    .map(([name, clearanceY]) => ({ node: findNode(name), clearanceY }))
+    .filter((entry): entry is { node: Object3D; clearanceY: number } => Boolean(entry.node));
+  const scratchPos = new Vector3();
+
+  const times: number[] = [];
+  const hipsPositions: number[] = [];
+  const boneQuats = new Map<BipedBoneKey, number[]>();
+  for (const key of BIPED_SOLVE_ORDER) boneQuats.set(key, []);
+
+  const startTimeMs = validFrames[0]!.timestampMs;
+  let lastTimeSec = -1;
+
+  for (const frame of validFrames) {
+    const pose = retargetBipedPoseFrame(frame, restProfile, minVisibility);
+    if (!pose) continue;
+
+    const rawSec = Math.max(0, (frame.timestampMs - startTimeMs) / 1000);
+    const timeSec = rawSec <= lastTimeSec ? lastTimeSec + 0.001 : rawSec;
+    lastTimeSec = timeSec;
+    times.push(timeSec);
+
+    root.position.set(0, 0, 0);
+    bones.hips.position.copy(restHipsPos);
+    for (const key of BIPED_SOLVE_ORDER) {
+      const q = pose.localRotations[key];
+      bones[key].quaternion.set(q.x, q.y, q.z, q.w);
+      pushQuat(boneQuats.get(key)!, q);
+    }
+
+    root.updateMatrixWorld(true);
+    let minContactY = Number.POSITIVE_INFINITY;
+    for (const contact of groundContacts) {
+      contact.node.getWorldPosition(scratchPos);
+      const bottomY = scratchPos.y - contact.clearanceY;
+      if (Number.isFinite(bottomY) && bottomY < minContactY) minContactY = bottomY;
+    }
+    const groundedY = Number.isFinite(minContactY) ? restHipsPos.y - minContactY : restHipsPos.y;
+    hipsPositions.push(restHipsPos.x, groundedY, restHipsPos.z);
+  }
+
+  if (times.length === 0) {
+    throw new Error('Retargeting produced 0 valid animation keyframes for Maya Athlete GLB export.');
+  }
+
+  // Restore clean rest pose before serialization
+  bones.hips.position.copy(restHipsPos);
+  for (const key of BIPED_SOLVE_ORDER) {
+    const r = restProfile.bones[key].restLocalQuat;
+    bones[key].quaternion.set(r.x, r.y, r.z, r.w);
+  }
+  root.updateMatrixWorld(true);
+
+  const tracks = [
+    new VectorKeyframeTrack(`${bones.hips.name}.position`, times, hipsPositions),
+    ...BIPED_SOLVE_ORDER.map(
+      (key) =>
+        new QuaternionKeyframeTrack(
+          `${bones[key].name}.quaternion`,
+          times,
+          boneQuats.get(key)!,
+        ),
+    ),
+  ];
+
+  const clip = new AnimationClip(
+    `MotionCraft_athlete_${sanitizeExportFileName(projectName)}`,
+    -1,
+    tracks,
+  );
+
+  const exporter = new GLTFExporter();
+  const glbBuffer = await exporter.parseAsync(root, {
+    binary: true,
+    animations: [clip],
+  });
+
+  if (!(glbBuffer instanceof ArrayBuffer) || glbBuffer.byteLength < 1024) {
+    throw new Error('GLTFExporter returned an invalid or empty Maya Athlete GLB buffer.');
+  }
+
+  const verifyLoader = new GLTFLoader();
+  verifyLoader.setMeshoptDecoder(MeshoptDecoder);
+  const reloaded = await verifyLoader.parseAsync(glbBuffer, '');
+  let meshCount = 0;
+  let nodeCount = 0;
+  reloaded.scene.traverse((obj) => {
+    nodeCount += 1;
+    if ((obj as Mesh).isMesh) meshCount += 1;
+  });
+  const primaryClip = reloaded.animations[0];
+  const trackCount = primaryClip?.tracks.length ?? 0;
+  const durationSec = primaryClip?.duration ?? 0;
+
+  if (meshCount === 0 || reloaded.animations.length === 0 || trackCount === 0) {
+    throw new Error('Maya Athlete GLB verification failed: missing meshes or animation tracks.');
+  }
+
+  return {
+    blob: new Blob([glbBuffer], { type: 'model/gltf-binary' }),
+    fileName: `${sanitizeExportFileName(projectName)}-realistic-human-animated.glb`,
+    byteSize: glbBuffer.byteLength,
+    durationMs: Math.round(durationSec * 1000),
+    frameCount: times.length,
+    verification: {
+      verified: true,
+      meshCount,
+      nodeCount,
+      animationCount: reloaded.animations.length,
+      trackCount,
+      durationSec,
+      summary: `Reload verified · ${meshCount} meshes, ${trackCount} tracks, ${durationSec.toFixed(2)}s`,
+    },
+  };
+}
+
 /**
- * Generates an animated binary GLB file for Unit-M Robot or Shibu Cartoon driven
- * entirely by the real retargeted motion sequence, then reloads and verifies the
- * exported GLB via GLTFLoader before returning it.
+ * Generates an animated binary GLB file for Unit-M Robot, Shibu Cartoon, or
+ * Realistic Human driven entirely by the real retargeted motion sequence, then
+ * reloads and verifies the exported GLB via GLTFLoader before returning it.
  */
 export async function exportAndVerifyAnimatedGlb(options: {
   projectName: string;
-  style: ArticulatedCharacterStyle;
+  style: ExportableGlbCharacter;
   sequence: MotionSequence;
 }): Promise<GlbExportResult> {
   if (options.style === 'cartoon') {
     return exportAndVerifySkinnedCartoonGlb(options);
   }
-  const { projectName, style, sequence } = options;
+  if (options.style === 'realistic') {
+    return exportAndVerifySkinnedAthleteGlb(options);
+  }
+  const { projectName, sequence } = options;
+  const style: ArticulatedCharacterStyle = 'robot';
   const minVisibility = sequence.smoothing.minVisibility ?? 0.5;
   const validFrames = sequence.frames.filter(
     (frame) => frame.detected && frame.worldLandmarks.length === 33,

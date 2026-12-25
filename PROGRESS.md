@@ -1,5 +1,150 @@
 # MotionCraft AI — Progress Log
 
+## Realistic Human Anatomical Upgrade, Comparison Mode & MP4 Video Export (Completed)
+Date: 2026-12-25
+
+### Completed Tasks
+- **Anatomical 20-Bone Biped Retargeting (`src/features/retargeting/bipedRetargeting.ts`, `tests/bipedRetargeting.test.mjs`):**
+  - Expanded from 18 to **20 mapped anatomical bones** by adding **`leftHand` (`Bip01 L Hand`)** and **`rightHand` (`Bip01 R Hand`)** driven from MediaPipe wrist → index/pinky palm midpoint (`15→mid(19,17)`, `16→mid(20,18)`) with conservative `±42°` wrist clamping and forearm-axis fallback when fingers are low confidence.
+  - **Fixed bowed-down head/neck posture:** Blended tracked `earMid - shoulderMid` vector with torso up (`0.38` tracked / `0.62` upright neutral) and clamped neck (`22°`) and head (`34°`) rotation ranges so standing/walking subjects maintain poised eye level while tracking real tilts and nods.
+  - **Added subtle clavicle elevation follow:** Lifts `L/R Clavicle` smoothly (`14%` up to `14°`) when arms rise above horizontal, preventing pinched shoulders on overhead raises.
+  - **Added physiological flexion cone guards (`clampFlexionDir`):** Keeps elbows (`≤145°`), knees (`≤148°`), and wrists (`≤42°`) inside anatomically plausible limits against noisy MediaPipe depth spikes.
+  - Tightened ankle/foot pitch clamping (`[-0.28, +0.32]`) for flatter ground contact and reduced floating/sliding.
+  - Automatically increases GLB export animation tracks from 19 to **21 tracks** (`Bip01_Pelvis.position` + 20 bone quaternions).
+- **Realistic Skin, Hair, Finger Posture & Studio PBR Lighting (`src/features/viewer3d/SkinnedAthlete3D.tsx`, `src/features/viewer3d/StudioPreviewCanvas.tsx`):**
+  - Kept `public/models/realistic-human.glb` (MIT License, Microsoft Rocketbox `f013`, `917 KB`, 80-bone Biped continuous skinned mesh with normal maps and 29 facial bones locked cleanly to bind rest pose — zero fabricated facial animation).
+  - Upgraded PBR material tuning: preserved embedded `normalMap` (`normalScale: 0.85`), balanced skin roughness (`0.56` head, `0.64` body, `metalness: 0.02`), `envMapIntensity` sheen, and switched `f013_opacity` ponytail hair to crisp masked cutout (`alphaTest: 0.36`, `depthWrite: true`, `DoubleSide`) to eliminate alpha depth-sorting halos.
+  - Added subtle static anatomical resting finger curl (`Finger1`–`Finger4` phalanges curled softly `0.14–0.26 rad`) so hands look relaxed and sculpted without fabricating gesture animation.
+  - Added offline procedural studio `<Environment resolution={128} frames={1}>` with `<Lightformer>` panels, upgraded directional shadow map (`1024×1024`), warm key + cool fill + lavender rim lighting.
+  - Exposed live read-only camera snapshot getter (`onCameraSnapshotGetter`) so MP4 export captures the user's exact 360° camera angle.
+- **Synchronized Original Video vs Generated Animation Comparison (`src/pages/MotionStudioPage.tsx`):**
+  - Clear **`Original Video`** (left) and **`Generated Animation`** (right) headers with matching live synced timestamp badges (`data-testid="original-sync-time"`, `data-testid="generated-sync-time"`).
+  - Added **Mirror (L/R)** orientation toggle (`data-testid="toggle-mirror-btn"`) flipping both video and skeleton overlay together for front-facing webcam/phone uploads.
+  - Preserved shared timeline, speed (`0.5x/1x/1.5x/2x`), Play/Pause/Restart/Loop, seeking, skeleton overlay toggle, fullscreen mode, and interactive 360° camera viewer.
+- **Real Client-Side H.264 MP4 Video Export (`src/features/export/mp4Exporter.ts`, `src/types/project.ts`, `src/pages/ExportsPage.tsx`):**
+  - Installed **`mp4-muxer@5.2.2`** (MIT, pure JS, zero native deps); lazy-loaded chunk (`41.83 kB` / `13.70 kB` gzip).
+  - Supports **720p HD (`1280×720`)** and **1080p Full HD (`1920×1080`)** at **`30 FPS`** across all 4 characters (`Realistic Human`, `Cartoon`, `Robot`, `Skeleton`), deterministically rendered frame-by-frame with exact duration, timing, and active 3D camera angle.
+  - Uses WebCodecs `VideoEncoder` with H.264 codec probing, backpressure guard (`encodeQueueSize > 8`) for Intel i5 laptops, live progress bar, cancel button, and ISO BMFF `ftyp` header verification.
+  - Added `MP4 Video` alongside `JSON Motion Data` and `Animated GLB` in both the Motion Studio **Export Motion** dialog and the **Exports** page (with IndexedDB export history persistence).
+  - Fixed verification banner label so MP4 exports display **`"MP4 video verified & downloaded"`** instead of JSON text.
+
+### Verification Results
+- **Unit Tests (`npm test`):** **`44 / 44` passed** (7 suites, including updated 20-bone `bipedRetargeting` test).
+- **Type Check & Production Build:** `npm run typecheck` passed (`0` errors). `npm run build` passed in `10.83s` (`StudioPreviewCanvas`: `33.60 kB`, `mp4Exporter`: `41.83 kB`, `glbExporter`: `51.19 kB`, `bipedRetargeting`: `85.23 kB`, `three.module`: `765.09 kB`, main JS: `914.53 kB`).
+- **Chrome Verification (`verify_realistic_upgrade.mjs` & `verify_final_realistic.mjs`):**
+  - **Comparison & Mirror:** Verified `Original Video` and `Generated Animation` headers, identical synced timestamps (`0:00.0 === 0:00.0`), and functional `Mirror` L/R toggle.
+  - **Visual Inspection (`final_realistic_front.png`, `final_realistic_closeup.png`, `mp4_decoded_frame.png`):** Verified upright poised head/neck, smooth continuous skin across shoulders/elbows/wrists/hips/knees/ankles, relaxed curled hands with wristwatch, crisp ponytail cutout, soft studio `<Environment>` lighting, and zero spherical joints or gaps.
+  - **Real H.264 MP4 Export & Native Decode:** Exported **`realistic-mp4-test-realistic-human-720p.mp4`** (`531,760 bytes`, valid `ftyp` container header, `1280×720 @ 30 FPS`, `75 frames`, `2.50s`), **decoded natively in Chrome `<video>`** (`{"width":1280,"height":720,"duration":2.499983}`), verified `"MP4 video verified & downloaded"` text on a fresh 1.00s export (`182 KB`), and confirmed Export History card shows `MP4` + `Verified` badge.
+  - **`0` console errors**, **`0` page errors**.
+
+### Honest Remaining Limitations
+- **3D Model Fidelity vs. Reference Renders:** No authorized commercial 4K MetaHuman/Blender artist asset or image-to-3D generator is available in this environment. `realistic-human.glb` (Microsoft Rocketbox `f013`, MIT License, 8.5k triangles) is a genuine smooth continuous 80-bone skinned human wearing a grey athletic tank top and charcoal cargo pants rather than a photorealistic black crop top + leggings hero sculpt. Dropping a higher-poly commercially licensed glTF 2.0 `.glb` matching the Biped node names into `public/models/realistic-human.glb` upgrades visuals instantly with zero code changes.
+- **Hand & Face Landmarkers:** MediaPipe Hand Landmarker and Face Landmarker are intentionally not bundled yet to keep browser memory lightweight on Intel i5 laptops; hands use wrist direction (`±42°`) plus static relaxed neutral finger curl, and facial bones remain cleanly at neutral rest pose rather than fabricating expressions.
+- **MP4 Browser Support & Headless Inference:** MP4 export uses WebCodecs `VideoEncoder` (supported in Chrome/Edge; browsers without H.264 WebCodecs receive a clear error message rather than a mislabeled WebM file). Standalone walking/dancing `.mp4` live MediaPipe CPU re-inference timed out under software SwiftShader without forcing CPU delegate; `person-walking.mp4` decoding is also skipped in headless Chromium builds lacking proprietary H.264 decode, while real `burpee.webm` captured frames and all 20-bone retargeting math are thoroughly verified.
+
+---
+
+## Interactive 360° 3D Preview Viewer (Completed)
+Date: 2026-12-25
+
+### Completed Tasks
+- **Camera Preset & Bounds Module (`src/features/viewer3d/cameraPresets.ts`):**
+  - Pure TypeScript module (zero React/DOM deps) defining `CameraPresetId` (`default`, `front`, `back`, `left`, `right`), floor-safe polar limits (`MIN_POLAR_ANGLE = 0.12`, `MAX_POLAR_ANGLE = Math.PI / 2 - 0.04`), distance clamps (`1.25 m`–`7.5 m`), `easeOutCubic()`, and character-calibrated orbit specs (`CHARACTER_CAMERA_SPECS`) for all 4 characters (`robot`, `cartoon`, `skeleton`, `realistic`).
+  - Calibrated orbit targets (`y = 0.74–0.78`) and distances (`3.55–3.95 m`) so characters stay centered head-to-toe above the floating bottom control bar on desktop and mobile.
+- **Interactive 360° Viewer Engine (`src/features/viewer3d/StudioPreviewCanvas.tsx`):**
+  - Uses Drei `OrbitControls` to orbit the camera around the character without altering animated skeleton transforms.
+  - Enabled smooth camera damping (`dampingFactor={0.08}`), bounded vertical rotation (prevents going beneath the `y = 0` floor), disabled panning (`enablePan={false}`) to keep the character centered, scroll-wheel zoom, and mobile touch gestures (`TOUCH.ROTATE` + `TOUCH.DOLLY_ROTATE` pinch zoom) with `touch-none` on the viewport container.
+  - Added `CameraRigController` with smooth `0.42s` `easeOutCubic` transitions between presets that immediately cancel on manual user drag/touch/wheel.
+  - Added floating white-and-purple `[data-testid="view-360-bar"]` (shown when 360° View is active) with **Front / Right / Back / Left** preset pills and optional **Auto** 360° rotation toggle (`autoRotateSpeed={1.8}`).
+  - Stops automatic rotation cleanly when 360° View is toggled off, when a preset is selected, or when either Reset View button (`toolbar-reset-view-btn` or inner `reset-camera-btn`) is clicked.
+- **3D Preview Toolbar Controls (`src/pages/MotionStudioPage.tsx`):**
+  - Added **`360° View`** toggle button (`[data-testid="toggle-360-btn"]`, orbit icon, highlighted primary purple when active) and **`Reset View`** button (`[data-testid="toolbar-reset-view-btn"]`) in the 3D Preview card header.
+  - Changed the card header from fixed `h-12` to `min-h-12 py-2` to prevent vertical clipping on narrow mobile screens.
+- **Unit Tests (`tests/cameraPresets.test.mjs`):** Added 3 tests covering cardinal preset floor/distance safety for all 4 characters, polar angle limits, and `easeOutCubic` monotonicity.
+
+### Verification Results
+- **Unit Tests (`npm test`):** **`44 / 44` passed** (`465.9 ms`, 7 suites).
+- **Type Check & Production Build:** `npm run typecheck` passed (`0` errors). `npm run build` passed in `9.50s` (`StudioPreviewCanvas`: `37.52 kB`, `glbExporter`: `50.18 kB`, `bipedRetargeting`: `84.15 kB`, `three.module`: `765.05 kB`, main JS: `908.22 kB`).
+- **Chrome Verification (`verify_360_viewer.mjs` on real `burpee.webm` 146-frame capture):**
+  - Initial state (`aria-pressed="false"`, bar hidden) → toggled ON (`aria-pressed="true"`, bar visible with `Front / Right / Back / Left` + `Auto`).
+  - All 4 cardinal preset renders confirmed distinct (`front`, `right`, `back`, `left`).
+  - Mouse drag rotation rotated camera and cleared active preset highlight; wheel zoom updated camera distance.
+  - Auto-rotate orbited smoothly while animation was **paused** (playback clock stayed paused) and while **playing**.
+  - Toolbar **Reset View** while playing preserved playback position (`0:01.2 → 0:02.4`) and stopped auto-rotate (`autoRotate=false`); inner viewport reset button matched identically.
+  - Compatible across all 4 characters with exact playback position preserved (`0:02.2`): `Shibu Cartoon`, `Real 3D skeleton`, `Realistic Human`, `Unit-M Robot`.
+  - Mobile `390×844`: `overflow: false` (`390 === 390`), `headerHeight: 48`, `toggleClipped: false`, `barFitsViewport: true`.
+  - **`0` console errors**, **`0` page errors**.
+
+### Honest Notes
+- Physical mobile touch pinch/drag hardware gestures were validated via OrbitControls `touches` configuration (`ONE: TOUCH.ROTATE`, `TWO: TOUCH.DOLLY_ROTATE`), `touch-none` CSS lock, and mouse drag/wheel automation in headless Chrome rather than on a physical touchscreen device.
+- `burpee.webm` captures the subject side-on facing `-X`, so world-space **Front (`+Z`)** shows the profile while **Left (`-X`)** faces the subject; front-facing uploads align with **Front**.
+
+---
+
+## Added 4th Character Option: Realistic Human (Completed)
+Date: 2026-12-25
+
+### Completed Tasks
+- **4 Distinct Character Options Preserved & Active (`src/types/character.ts`, `src/lib/constants.ts`, `src/pages/MotionStudioPage.tsx`, `src/features/viewer3d/StudioPreviewCanvas.tsx`):**
+  1. **Robot** (`Unit-M Robot`) — Original articulated procedural mech (`ArticulatedCharacter3D.tsx`).
+  2. **Cartoon** (`Shibu Cartoon`) — CC0-licensed rigged, textured, and skinned stylized 3D cartoon (`public/models/cartoon-shibu.glb`, `SkinnedCartoon3D.tsx`, 54 bones, large expressive eyes, layered indigo hair, uniform).
+  3. **Skeleton** (`3D Skeleton`) — High-performance instanced 33-landmark diagnostic skeleton (`AnimatedSkeleton3D.tsx`).
+  4. **Realistic Human** (`realistic-human.glb`) — MIT-licensed realistic rigged, textured, and skinned 3D female humanoid (`public/models/realistic-human.glb`, Microsoft Rocketbox `sports-female-02`, **`917.4 KB`**, 80-bone Biped skeleton, dark ponytail, natural female face, athletic tank top, charcoal cargo pants, wristwatch, white sneakers, unified smooth skinned mesh).
+- **Updated Asset License Record (`public/models/ASSET_LICENSES.md`):** Preserves verbatim MIT notice for `realistic-human.glb` (`Copyright (c) 2020 Microsoft`) and CC0 1.0 metadata for `cartoon-shibu.glb`.
+- **Export Support (`src/features/export/glbExporter.ts`):** Supports reload-verified Animated GLB export for **Unit-M Robot**, **Shibu Cartoon**, and **Realistic Human** (plus versioned JSON export for all 4).
+- **UI Copy:** Updated Landing Page, Exports Page, FAQ Accordion, and Motion Assistant FAQ knowledge base for all 4 characters.
+
+### Verification Results
+- **Unit Tests (`npm test`):** **`41 / 41` passed** (`491.2 ms`, 6 suites).
+- **Type Check & Production Build:** `npm run typecheck` passed (`0` errors). `npm run build` passed in `9.84s` (`StudioPreviewCanvas`: `33.37 kB`, `glbExporter`: `50.18 kB`, `bipedRetargeting`: `84.15 kB`, `three.module`: `765.05 kB`, main JS: `907.19 kB`).
+- **Chrome Verification (`verify_4characters.mjs` on real `burpee.webm` 146-frame capture):**
+  - Exact toolbar order verified: `["Robot", "Cartoon", "Skeleton", "Realistic Human"]`.
+  - Instant switching preserved exact playback time (`0:06.2`): `Robot → "Unit-M Robot" | Cartoon → "Shibu Cartoon" | Skeleton → "Real 3D skeleton" | Realistic Human → "Realistic Human"`.
+  - **Realistic Human GLB Export & Reload Verification:** `four-character-demo-realistic-human-animated.glb` (`872 KB`), **`Reload verified · 3 meshes, 19 tracks, 12.08s`**.
+  - **Mobile `390×844` overflow check with 4 tabs:** `false`.
+  - **`0` console errors**, **`0` page errors**.
+
+### Honest Notes & Asset Requirements
+- No authorized image-to-3D tool is available in this environment (only 2D image generation). `realistic-human.glb` (`sports-female-02`, MIT License) closely matches the reference's realistic proportions, dark ponytail, charcoal cargo pants, wristwatch, and white sneakers, while wearing a light-grey athletic tank top rather than a black crop top. To substitute an exact black-crop-top + jogger custom scan/MetaHuman/sculpt later, drop a rigged glTF 2.0 `.glb` with commercial license into `public/models/realistic-human.glb` matching the Biped node names (or update `BIPED_NODE_NAMES`).
+- Standalone walking/dancing clips were not re-downloaded due to Wikimedia Commons rate limiting (`HTTP 429`); visual browser verification used real `burpee.webm` frames, and arm-raising/leg-stepping/occluded-arm math are covered by unit tests.
+
+---
+
+## Upgraded Athletic 3D Human Character — Maya Athlete GLB (Completed)
+Date: 2026-12-25
+
+### Completed Tasks
+- **MIT-Licensed Athletic Skinned 3D Asset (`public/models/cartoon-athlete.glb`, `public/models/ASSET_LICENSES.md`):**
+  - Replaced the earlier anime schoolgirl (`cartoon-shibu.glb`, `16.26 MB`, removed) with **Maya Athlete** (`sports-female-02.glb`, **Microsoft Rocketbox Avatar Library**, `f013`, **`917.4 KB`** — 17× smaller for fast Intel i5 loading).
+  - Visual match to user reference image: dark ponytail hair, smooth natural face (eyes, eyebrows, nose, mouth, ears), athletic grey tank top, dark charcoal cargo pants with pockets, wristwatch, white/silver sneakers, properly modeled hands/fingers, and unified smoothly skinned body mesh (`8,580` triangles, 3 materials, 5 embedded WebP textures).
+  - Embedded GLB metadata explicitly verifies **`MIT License`** (`Copyright (c) 2020 Microsoft`), permitting commercial use and redistribution with notice preserved in `ASSET_LICENSES.md`.
+- **Universal Rest-World Delta Retargeter (`src/features/retargeting/bipedRetargeting.ts`):**
+  - Built a coordinate-convention-independent retargeter handling 3ds Max `Bip01`'s non-identity bind rotations (`Bip01 Pelvis` → `Bip01 Spine` → `Spine1`/`Spine2`/`Neck`/`Head`/`L & R Clavicle`/`UpperArm`/`Forearm`/`Thigh`/`Calf`/`Foot` — 18 bones total).
+  - Caught & fixed two real-world bugs during verification:
+    1. `GLTFLoader` sanitizes spaces in node names into underscores (`Bip01_Pelvis`, `Bip01_L_UpperArm`); added `findBipedNode()` lookup matching both raw and sanitized names.
+    2. Exact `Bip01` parent hierarchy (`L/R Thigh` parented under `Spine`, `L/R UpperArm` parented under `L/R Clavicle` → `Neck`) had to be tracked verbatim so clavicle bind rotations (~160°) do not flip arms overhead.
+  - Added horizontal-clamped foot directions and torso-relative arms-down fallback for occluded upper arms.
+- **Skinned GLB Runtime Renderer (`src/features/viewer3d/SkinnedAthlete3D.tsx`, `StudioPreviewCanvas.tsx`):**
+  - Uses Three.js built-in `MeshoptDecoder` + module-cached `GLTFLoader` for instant switching between **Unit-M Robot**, **Maya Athlete**, and **3D Skeleton**.
+  - Tunes PBR materials (`f013_body`, `f013_head`, `f013_opacity`) for soft studio lighting and grounds exact posed bone contacts (`Toe0`, `Foot`, `Hand`, `Calf`, `Pelvis`) squarely on `y = 0`.
+- **Export Support (`src/features/export/glbExporter.ts`):** Exporting `cartoon` loads `cartoon-athlete.glb` via `MeshoptDecoder`, embeds 19 keyframed animation tracks (`Bip01_Pelvis.position` + 18 bone quaternions), exports binary GLB, and reloads/verifies via `GLTFLoader`.
+- **UI & Unit Tests:** Updated labels across `constants.ts`, `MotionStudioPage.tsx`, `ExportsPage.tsx`, `LandingPage.tsx`, `FaqAccordion.tsx`, and `faqAssistant.ts` (preserving **Unit-M Robot** and **3D Skeleton** untouched). Added 4 unit tests in `tests/bipedRetargeting.test.mjs`.
+
+### Verification Results
+- **Unit Tests (`npm test`):** **`41 / 41` passed** (`674.2 ms`, 6 suites).
+- **Type Check & Production Build:** `npm run typecheck` passed (`0` errors). `npm run build` passed in `17.84s` (`StudioPreviewCanvas`: `30.06 kB`, `glbExporter`: `48.43 kB`, `bipedRetargeting`: `79.18 kB`, `three.module`: `765.05 kB`, main JS: `906.44 kB`).
+- **Chrome Visual, Retargeting & Export Verification (`verify_maya_athlete.mjs` on real `burpee.webm` 146-frame sequence):**
+  - Visually inspected all 4 screenshots (`maya_standing.png`, `maya_front_orbit.png`, `maya_plank.png`, `maya_crouch.png`): natural standing posture with flat white sneakers, front face/ponytail/tank/cargo/wristwatch details, grounded plank, and bent-knee forward-reaching crouch all match real captured movement cleanly with zero primitive parts or flipped limbs.
+  - Instant switching preserved exact playback time (`0:06.2 === 0:06.2`).
+  - **Animated GLB Export & Reload Verification:** `maya-athlete-real-motion-maya-athlete-animated.glb` (`872 KB`), **`Reload verified · 3 meshes, 19 tracks, 12.08s`**.
+  - **`0` console errors**, **`0` page errors**.
+
+### Honest Notes & Limitations
+- While `sports-female-02.glb` matches the reference image closely (ponytail, athletic top, dark cargo pants, wristwatch, white sneakers, natural human proportions), its tank top is light grey rather than black crop top and its render style is realistic-stylized game quality (8,580 triangles).
+- Standalone walking and dancing clips were still unavailable for download in this environment due to Wikimedia Commons rate limiting (`HTTP 429`); visual browser verification used real `burpee.webm` frames, and arm-raising, stepping, and occluded-arm math are covered by unit tests in `tests/bipedRetargeting.test.mjs`.
+
+---
+
 ## Upgraded Skinned 3D Cartoon Character — Shibu Cartoon GLB (Completed)
 Date: 2026-12-24
 

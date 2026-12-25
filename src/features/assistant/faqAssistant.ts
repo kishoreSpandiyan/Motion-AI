@@ -35,10 +35,10 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
   {
     id: 'characters',
     topic: 'Character Selection',
-    keywords: ['character', 'characters', 'rig', 'rigs', 'robot', 'cartoon', 'skeleton', 'switch', 'shibu', 'unit-m', 'model', 'models'],
-    phrases: ['character rig', 'switch character', 'unit-m robot', 'shibu cartoon'],
+    keywords: ['character', 'characters', 'rig', 'rigs', 'robot', 'cartoon', 'skeleton', 'realistic', 'human', 'switch', 'shibu', 'unit-m', 'model', 'models'],
+    phrases: ['character rig', 'switch character', 'unit-m robot', 'realistic human', 'shibu cartoon'],
     answer:
-      'You can switch instantly between three rigs without reprocessing your video or losing playback position:\n• **3D Skeleton** — diagnostic joint/bone rig for checking tracking accuracy\n• **Unit-M Robot** — articulated procedural mech (supports GLB export)\n• **Shibu Cartoon** — CC0-licensed rigged, textured, and skinned 3D humanoid (supports GLB export).',
+      'You can switch instantly between four rigs without reprocessing your video or losing playback position:\n• **Unit-M Robot** — articulated procedural mech (supports GLB export)\n• **Shibu Cartoon** — CC0-licensed skinned stylized 3D cartoon (supports GLB export)\n• **3D Skeleton** — diagnostic joint/bone rig for checking tracking accuracy\n• **Realistic Human** — MIT-licensed realistic skinned 3D humanoid (supports GLB export).',
   },
   {
     id: 'playback',
@@ -54,7 +54,7 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
     keywords: ['export', 'exports', 'download', 'json', 'glb', 'gltf', 'blender', 'unity', 'fbx', 'bvh', 'verified', 'rotation', 'rotations'],
     phrases: ['export json', 'export glb', 'animated glb', 'motion export', 'export history'],
     answer:
-      'MotionCraft AI supports two verified export formats:\n• **JSON Motion Data (`v1.0.0`):** Timestamped 2D/3D landmarks, smoothing diagnostics, bone hierarchy, and computed quaternion joint rotations.\n• **Animated GLB (`glTF 2.0`):** Available for **Unit-M Robot** and **Shibu Cartoon**. Every GLB is automatically reloaded and verified with `GLTFLoader` before download.\n\nAll exports are logged on the **Exports** page for offline re-download when storage quota permits. Unsupported formats like FBX or BVH are not offered.',
+      'MotionCraft AI supports two verified export formats:\n• **JSON Motion Data (`v1.0.0`):** Timestamped 2D/3D landmarks, smoothing diagnostics, bone hierarchy, and computed quaternion joint rotations.\n• **Animated GLB (`glTF 2.0`):** Available for **Unit-M Robot**, **Shibu Cartoon**, and **Realistic Human**. Every GLB is automatically reloaded and verified with `GLTFLoader` before download.\n\nAll exports are logged on the **Exports** page for offline re-download when storage quota permits. Unsupported formats like FBX or BVH are not offered.',
   },
   {
     id: 'troubleshooting',

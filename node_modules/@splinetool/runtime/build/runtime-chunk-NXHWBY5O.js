@@ -1,0 +1,1 @@
+var n=null;function a(a){n=a}function o(...a){return n?new n(...a):void 0}export{a,o as b};

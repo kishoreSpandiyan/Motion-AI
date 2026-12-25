@@ -1,0 +1,1 @@
+var a=a=>{try{return new URLSearchParams(window.location.search).get(a)}catch{return null}},r=a("giedge"),e=a("dbggodrays"),s=a("dbgvolumes");export{r as a,e as b,s as c};

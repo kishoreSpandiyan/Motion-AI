@@ -1,0 +1,1 @@
+var a,s,n=new Promise(s=>{a=s}),i=!1;function t(){if(!i)return s||(s=async function(){let s=await(import("./gaussian-splat-compression.js"));a(s),i=!0}())}export{n as a,t as b};

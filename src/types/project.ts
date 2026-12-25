@@ -16,7 +16,7 @@ export interface MotionProject {
   updatedAt: string;
 }
 
-export type ExportFormat = 'json' | 'glb';
+export type ExportFormat = 'json' | 'glb' | 'mp4';
 
 export interface ExportRecord {
   id: string;

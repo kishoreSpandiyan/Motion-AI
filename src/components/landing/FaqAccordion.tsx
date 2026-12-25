@@ -10,29 +10,29 @@ export interface FaqItem {
 
 const FAQ_ITEMS: FaqItem[] = [
   {
-    question: 'Are my uploaded videos sent to an external server?',
+    question: 'Do my videos stay private?',
     answer:
-      'No. Video decoding, frame extraction, and MediaPipe Pose Landmarker inference all run locally inside your browser. Your video files never leave your device.',
+      'Yes. Your videos never leave your device—everything runs safely right in your browser.',
   },
   {
-    question: 'Which video formats and lengths are supported?',
+    question: 'What kind of videos work best?',
     answer:
-      'MotionCraft AI accepts browser-decodable MP4 (H.264) and WebM (VP8/VP9) clips up to 150 MB and 120 seconds, keeping processing responsive on everyday laptops.',
+      'Clear MP4 or WebM clips up to 2 minutes showing one person moving in good lighting give the smoothest results.',
   },
   {
-    question: 'Will it run smoothly on a standard Intel i5 laptop?',
+    question: 'Will it run smoothly on a regular laptop?',
     answer:
-      'Yes. It uses the lightweight float16 pose model, downscaled frame extraction width (480 px default), tunable FPS caps, and automatic CPU (XNNPACK) fallback when WebGL GPU acceleration is unavailable.',
+      'Yes. MotionCraft AI is designed to feel fast and responsive on everyday laptops with no special hardware needed.',
   },
   {
-    question: 'Can I export animations to Blender or game engines?',
+    question: 'Can I share or use my animations elsewhere?',
     answer:
-      'Yes. You can export versioned JSON motion data (v1.0.0 with timestamped 2D/3D landmarks and computed quaternion joint rotations) or reload-verified animated GLB (glTF 2.0) files for Unit-M Robot and Shibu Cartoon.',
+      'Yes! Download crisp HD MP4 videos for social sharing, or export 3D animation files ready for Blender, game engines, and video editors.',
   },
   {
-    question: 'Do I need an account or API key?',
+    question: 'Do I need to sign up or pay?',
     answer:
-      'No account or API key is required. Projects, exports, and settings stay local in IndexedDB, and Motion Assistant works immediately in Local FAQ mode. Optional AI-powered answers use a server-side Groq endpoint configured via .env.',
+      'No sign-up, account, or payment is required. Open the studio, upload a clip, and start creating right away.',
   },
 ];
 
@@ -40,7 +40,7 @@ export function FaqAccordion() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <div className="divide-y divide-border rounded-2xl border border-border bg-white shadow-[var(--shadow-xs)]">
+    <div className="divide-y divide-[#EDE9FE] overflow-hidden rounded-2xl border border-[#EDE9FE] bg-white shadow-[0_6px_24px_rgba(124,58,237,0.06)]">
       {FAQ_ITEMS.map((item, idx) => {
         const isOpen = openIndex === idx;
         const panelId = `faq-panel-${idx}`;
@@ -55,16 +55,18 @@ export function FaqAccordion() {
                 aria-expanded={isOpen}
                 aria-controls={panelId}
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
-                className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-surface/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-[15px]"
+                className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-sm font-semibold text-[#18181B] transition-colors hover:bg-[#F5F3FF]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-[15px]"
               >
                 <span>{item.question}</span>
-                <ChevronDown
+                <span
                   className={cn(
-                    'h-4 w-4 shrink-0 text-primary transition-transform duration-200',
-                    isOpen && 'rotate-180',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F5F3FF] text-primary transition-transform duration-200',
+                    isOpen && 'rotate-180 bg-primary text-white',
                   )}
                   aria-hidden="true"
-                />
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </span>
               </button>
             </h3>
 
@@ -80,7 +82,7 @@ export function FaqAccordion() {
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="overflow-hidden"
                 >
-                  <p className="px-6 pb-5 text-sm leading-relaxed text-muted-foreground">
+                  <p className="px-6 pb-5 text-sm leading-relaxed text-[#52525B]">
                     {item.answer}
                   </p>
                 </motion.div>

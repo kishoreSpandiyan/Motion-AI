@@ -19,16 +19,17 @@ Upload Video → Extract Frames → Detect Human Pose → Track Body Keypoints
 
 - **Real Local Pose Capture:** Pretrained MediaPipe Pose Landmarker (`@mediapipe/tasks-vision@1.5.0`, self-hosted WASM + `pose_landmarker_lite/float16/1`) detects 33 2D image landmarks and 33 metric 3D world landmarks per frame with strictly increasing processing timestamps and automatic CPU (`XNNPACK`) fallback.
 - **Velocity-Aware Motion Smoothing:** Confidence-weighted Gaussian temporal filtering reduces jitter without flattening natural speed. Interpolates short interior gaps (`0–5` frames), honestly marks longer gaps as `tracking-lost`, retains untouched `rawFrames`, and offers a live **Smoothed vs Raw** toggle.
-- **Interactive 3D Preview & Character Retargeting:**
+- **Interactive 3D Preview & Character Retargeting (4 Options):**
+  - **Unit-M Robot** — original articulated procedural mech.
+  - **Shibu Cartoon** — CC0-licensed rigged, textured, and skinned stylized 3D cartoon (`public/models/cartoon-shibu.glb`, Sendagaya Shibu, 54 bones).
   - **3D Skeleton** — high-performance instanced diagnostic skeleton (2 draw calls).
-  - **Unit-M Robot** — original articulated procedural mech driven by quaternion local-space retargeting.
-  - **Shibu Cartoon** — CC0-licensed rigged, textured, and skinned 3D humanoid (`public/models/cartoon-shibu.glb`, Sendagaya Shibu, 54 bones) driven by quaternion retargeting.
+  - **Realistic Human** — MIT-licensed realistic rigged, textured, and skinned 3D humanoid (`public/models/realistic-human.glb`, Microsoft Rocketbox, 80-bone Biped rig, `917 KB`).
   - Instant character switching without reprocessing the source video.
 - **Synchronized Playback Controls:** Shared single-`rAF` playback clock with Play/Pause (`Space`), Restart (`R`), timeline seeking, tenth-second current/total time readouts, loop toggle, speed controls (`0.5×`, `1×`, `1.5×`, `2×`), skeleton overlay toggle, camera orbit/zoom/reset, and fullscreen preview (`F`).
 - **Local Project Management (IndexedDB):** Create, save (with JPEG thumbnails), open (`/studio?project=<id>`), rename, search, and delete projects with confirmation dialogs. Dashboard overview statistics reflect real IndexedDB counts.
 - **Verified Exports (Supported Formats Only):**
   - **JSON Motion Data (`v1.0.0`):** Timestamped 2D/3D landmarks, smoothing diagnostics, `boneHierarchy`, and computed local-space quaternion joint rotations.
-  - **Animated GLB (`glTF 2.0`):** Exported for **Unit-M Robot** and **Shibu Cartoon** with embedded `AnimationClip` tracks and automatically reloaded/verified with `GLTFLoader` before download.
+  - **Animated GLB (`glTF 2.0`):** Exported for **Unit-M Robot**, **Shibu Cartoon**, and **Realistic Human** with embedded `AnimationClip` tracks and automatically reloaded/verified with `GLTFLoader` before download.
 - **Motion Assistant Chatbot:** Globally accessible floating assistant with **Local FAQ fallback mode** (covering features, video limits, workflow, rigs, playback, export, troubleshooting, and tracking tips) and optional server-side **Groq AI integration** (`server/assistantServer.mjs`). Explicitly distinguishes `AI-Powered · Groq` from `Local FAQ Fallback`, persists conversation history in `localStorage`, and blocks private video/landmark payloads.
 - **Settings & Local Data Management:** Processing quality (FPS, width, model variant, pixel ratio cap, CPU fallback), default playback speed, default smoothing profile, live IndexedDB counts/usage estimate, and confirmed cleanup actions.
 

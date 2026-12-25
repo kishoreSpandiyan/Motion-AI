@@ -28,18 +28,17 @@ interface LoadedCartoonRig {
   restHipsY: number;
 }
 
-// Module-level promise cache so switching Robot <-> Cartoon <-> Skeleton is instant
+// Module-level promise cache so switching Robot <-> Cartoon <-> Skeleton <-> Realistic Human is instant
 let cachedLoadPromise: Promise<LoadedCartoonRig> | null = null;
 
 function convertToStudioMaterial(raw: Material): Material {
-  const mat = raw as MeshBasicMaterial & { map?: MeshBasicMaterial['map']; normalMap?: MeshStandardMaterial['normalMap'] };
+  const mat = raw as MeshBasicMaterial & { map?: MeshBasicMaterial['map'] };
   const name = (mat.name || '').toLowerCase();
 
   if (mat.map) {
     mat.map.colorSpace = SRGBColorSpace;
   }
 
-  // Keep outline passes clean & invisible if they blow up under standard lighting
   if (name.includes('outline')) {
     return raw;
   }
@@ -61,12 +60,11 @@ function convertToStudioMaterial(raw: Material): Material {
     metalness: isHair ? 0.08 : 0.02,
     emissive: mat.color ? mat.color.clone() : 0xffffff,
     emissiveMap: mat.map ?? null,
-    // Subtle tinted self-illumination keeps crisp stylized brightness while preserving deep hair/cloth contrast
     emissiveIntensity: isEye || isEyeDetail ? 0.45 : isFace ? 0.24 : isHair ? 0.06 : 0.08,
     depthWrite: !isEyeDetail,
   });
 
-  if (mat.name && name.includes('skin') && std.roughness < 0.65) {
+  if (name.includes('skin') && std.roughness < 0.65) {
     std.roughness = 0.68;
   }
 
@@ -76,12 +74,8 @@ function convertToStudioMaterial(raw: Material): Material {
 function applyRelaxedFingerPose(scene: Group): void {
   const curl = (name: string, zRad: number) => {
     const node = scene.getObjectByName(name);
-    if (node) {
-      node.rotation.z = zRad;
-    }
+    if (node) node.rotation.z = zRad;
   };
-
-  // Gentle natural curve on fingers so hands look relaxed instead of stiff splayed T-pose
   const fingers = ['Index', 'Middle', 'Ring', 'Little'];
   for (const finger of fingers) {
     curl(`J_Bip_L_${finger}1`, 0.22);
@@ -123,7 +117,6 @@ function loadCartoonRigOnce(): Promise<LoadedCartoonRig> {
 
         applyRelaxedFingerPose(scene);
 
-        // Exact posed ground contact points (avoids unposed SkinnedMesh Box3 floating!)
         const contactSpecs: Array<[string, number]> = [
           ['J_Bip_L_ToeBase', 0.018],
           ['J_Bip_R_ToeBase', 0.018],
@@ -155,19 +148,14 @@ function loadCartoonRigOnce(): Promise<LoadedCartoonRig> {
 interface SkinnedCartoon3DProps {
   frame: PoseFrame | null;
   minVisibility: number;
-  onStatusChange?: (status: 'loading' | 'ready' | 'error') => void;
 }
 
 /**
- * Renders the CC0-licensed, rigged, textured, and skinned 3D stylized cartoon human
+ * Renders the CC0-licensed, rigged, textured, and skinned stylized 3D human cartoon
  * character (`public/models/cartoon-shibu.glb`, Sendagaya Shibu by VRoid / pixiv)
  * driven live by quaternion-retargeted MediaPipe 3D world landmarks.
  */
-export function SkinnedCartoon3D({
-  frame,
-  minVisibility,
-  onStatusChange,
-}: SkinnedCartoon3DProps) {
+export function SkinnedCartoon3D({ frame, minVisibility }: SkinnedCartoon3DProps) {
   const [rig, setRig] = useState<LoadedCartoonRig | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const wrapperRef = useRef<Group>(null);
@@ -175,50 +163,46 @@ export function SkinnedCartoon3D({
 
   useEffect(() => {
     let active = true;
-    onStatusChange?.('loading');
     loadCartoonRigOnce()
       .then((loaded) => {
         if (!active) return;
         setRig(loaded);
         setLoadFailed(false);
-        onStatusChange?.('ready');
       })
       .catch(() => {
         if (!active) return;
         setLoadFailed(true);
-        onStatusChange?.('error');
       });
     return () => {
       active = false;
     };
-  }, [onStatusChange]);
+  }, []);
 
   const pose = useMemo(
     () => retargetVrmPoseFrame(frame, minVisibility),
     [frame, minVisibility],
   );
 
-  const seatOnGround = (wrapper: Group, loadedRig: LoadedCartoonRig) => {
-    wrapper.updateMatrixWorld(true);
-    let minContactY = Number.POSITIVE_INFINITY;
-    for (const contact of loadedRig.groundContacts) {
-      contact.node.getWorldPosition(scratchPos);
-      const bottomY = scratchPos.y - contact.clearanceY;
-      if (Number.isFinite(bottomY) && bottomY < minContactY) {
-        minContactY = bottomY;
-      }
-    }
-    if (Number.isFinite(minContactY)) {
-      wrapper.position.y = -minContactY;
-    }
-  };
-
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper || !rig) return;
 
+    const seatOnGround = () => {
+      wrapper.updateMatrixWorld(true);
+      let minContactY = Number.POSITIVE_INFINITY;
+      for (const contact of rig.groundContacts) {
+        contact.node.getWorldPosition(scratchPos);
+        const bottomY = scratchPos.y - contact.clearanceY;
+        if (Number.isFinite(bottomY) && bottomY < minContactY) {
+          minContactY = bottomY;
+        }
+      }
+      if (Number.isFinite(minContactY)) {
+        wrapper.position.y = -minContactY;
+      }
+    };
+
     if (!pose) {
-      // Show clean relaxed A-pose if no frame yet, or hide if explicitly tracking lost
       wrapper.visible = frame === null;
       if (frame === null) {
         wrapper.position.set(0, 0, 0);
@@ -226,7 +210,7 @@ export function SkinnedCartoon3D({
         rig.bones.leftUpperArm?.rotation.set(0, 0, 1.25);
         rig.bones.rightUpperArm?.rotation.set(0, 0, -1.25);
         if (rig.bones.hips) rig.bones.hips.position.y = rig.restHipsY;
-        seatOnGround(wrapper, rig);
+        seatOnGround();
       }
       return;
     }
@@ -244,8 +228,7 @@ export function SkinnedCartoon3D({
       node.quaternion.set(q.x, q.y, q.z, q.w);
     });
 
-    // Ground exact lowest posed bone contact (shoe sole / toe / palm / knee) squarely onto y = 0
-    seatOnGround(wrapper, rig);
+    seatOnGround();
   }, [frame, pose, rig, scratchPos]);
 
   if (loadFailed || !rig) {
@@ -254,7 +237,6 @@ export function SkinnedCartoon3D({
 
   return (
     <group ref={wrapperRef} name="skinned-cartoon-character-wrapper">
-      {/* Rotate VRM 0.x (-Z forward) by 180° around Y so the character faces viewer camera (+Z) */}
       <primitive object={rig.scene} rotation={[0, Math.PI, 0]} />
     </group>
   );

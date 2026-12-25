@@ -1,0 +1,1 @@
+var t="vertexOrder";function e(e,r,a){return void 0!==a?{attributeIDs:{...a},attributeTypes:Object.fromEntries(Object.keys(a).map(e=>[e,e===t?"Uint32Array":"Float32Array"])),useUniqueIDs:!0}:{attributeIDs:{...e,[t]:"GENERIC"},attributeTypes:{...r,[t]:"Uint32Array"},useUniqueIDs:!1}}export{t as a,e as b};

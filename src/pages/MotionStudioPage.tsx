@@ -10,8 +10,11 @@ import {
   EyeOff,
   FileCode2,
   FileJson,
+  Film,
+  FlipHorizontal2,
   Maximize2,
   Minimize2,
+  Orbit,
   Pause,
   Play,
   Repeat,
@@ -68,6 +71,9 @@ import {
   PLAYBACK_SPEED_OPTIONS,
 } from '@/features/viewer3d/playbackClock';
 import { usePlaybackClock } from '@/features/viewer3d/usePlaybackClock';
+import type { CameraPresetId } from '@/features/viewer3d/cameraPresets';
+import type { CameraSnapshot } from '@/features/viewer3d/StudioPreviewCanvas';
+import type { Mp4Resolution } from '@/features/export/mp4Exporter';
 import { PageTransition } from '@/components/common';
 import {
   Badge,
@@ -98,7 +104,14 @@ import {
 
 const StudioPreviewCanvas = lazy(() => import('@/features/viewer3d/StudioPreviewCanvas'));
 
-const STUDIO_CHARACTER_ORDER: CharacterId[] = ['robot', 'cartoon', 'skeleton'];
+const STUDIO_CHARACTER_ORDER: CharacterId[] = ['robot', 'cartoon', 'skeleton', 'realistic'];
+
+function getCharacterShortLabel(id: CharacterId): string {
+  if (id === 'robot') return 'Robot';
+  if (id === 'cartoon') return 'Cartoon';
+  if (id === 'realistic') return 'Realistic Human';
+  return 'Skeleton';
+}
 
 function defaultProjectName(fileName: string): string {
   const withoutExt = fileName.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
@@ -149,7 +162,25 @@ export function MotionStudioPage() {
   } = useMotionPipeline();
 
   const [compareRaw, setCompareRaw] = useState(false);
+  const [mirrorVideo, setMirrorVideo] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [view360Active, setView360Active] = useState(false);
+  const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPresetId | null>(null);
+  const [cameraPresetTrigger, setCameraPresetTrigger] = useState(0);
+  const cameraSnapshotGetterRef = useRef<(() => CameraSnapshot) | null>(null);
+
+  const handleCameraSnapshotGetter = useCallback((getter: () => CameraSnapshot) => {
+    cameraSnapshotGetterRef.current = getter;
+  }, []);
+
+  const handleSelectCameraPreset = useCallback((preset: CameraPresetId) => {
+    setActiveCameraPreset(preset);
+    setCameraPresetTrigger((prev) => prev + 1);
+  }, []);
+
+  const handleUserOrbit = useCallback(() => {
+    setActiveCameraPreset(null);
+  }, []);
 
   // Save Project dialog state
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -159,10 +190,14 @@ export function MotionStudioPage() {
 
   // Export Motion dialog state
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
-  const [exportingFormat, setExportingFormat] = useState<'json' | 'glb' | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<'json' | 'glb' | 'mp4' | null>(null);
+  const [mp4Resolution, setMp4Resolution] = useState<Mp4Resolution>('720p');
+  const [mp4Progress, setMp4Progress] = useState<number>(0);
+  const [mp4StatusText, setMp4StatusText] = useState<string>('');
+  const mp4AbortRef = useRef<AbortController | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [lastExportResult, setLastExportResult] = useState<{
-    format: 'json' | 'glb';
+    format: 'json' | 'glb' | 'mp4';
     fileName: string;
     byteSize: number;
     summary: string;
@@ -747,7 +782,7 @@ export function MotionStudioPage() {
     if (!sequence || exportingFormat) return;
     if (selectedCharacter === 'skeleton') {
       setExportError(
-        'Animated GLB export supports Unit-M Robot and Shibu Cartoon. Select one of those rigs first.',
+        'Animated GLB export supports Unit-M Robot, Shibu Cartoon, and Realistic Human. Select one of those rigs first.',
       );
       return;
     }
@@ -811,6 +846,86 @@ export function MotionStudioPage() {
     }
   };
 
+  const handleExportMp4 = async () => {
+    if (!sequence || exportingFormat) return;
+    const controller = new AbortController();
+    mp4AbortRef.current = controller;
+    setExportingFormat('mp4');
+    setExportError(null);
+    setMp4Progress(2);
+    setMp4StatusText('Preparing renderer…');
+
+    try {
+      const exportProjectId = loadedProject?.id ?? `unsaved-${sequence.id}`;
+      const exportProjectName =
+        loadedProject?.name ??
+        (projectName.trim() ||
+          defaultProjectName(video?.metadata.fileName ?? sequence.sourceVideo?.fileName ?? 'capture'));
+
+      const cameraPose = cameraSnapshotGetterRef.current?.();
+      const { exportAnimatedMp4 } = await import('@/features/export/mp4Exporter');
+      const mp4Result = await exportAnimatedMp4({
+        projectName: exportProjectName,
+        characterId: selectedCharacter,
+        sequence: { ...sequence, smoothing },
+        resolution: mp4Resolution,
+        fps: 30,
+        cameraPose,
+        signal: controller.signal,
+        onProgress: (pct, cur, total) => {
+          setMp4Progress(pct);
+          setMp4StatusText(`Encoding frame ${cur} / ${total} (${mp4Resolution} · 30 FPS)`);
+        },
+      });
+
+      const { blobStored } = await saveExportRecord({
+        id: crypto.randomUUID(),
+        projectId: exportProjectId,
+        projectName: exportProjectName,
+        format: 'mp4',
+        characterId: selectedCharacter,
+        fileName: mp4Result.fileName,
+        fileSizeBytes: mp4Result.byteSize,
+        frameCount: mp4Result.frameCount,
+        durationMs: mp4Result.durationMs,
+        schemaVersion: 'H.264 / MP4',
+        verified: mp4Result.verified,
+        verificationSummary: mp4Result.verificationSummary,
+        blob: mp4Result.blob,
+        createdAt: new Date().toISOString(),
+      }).catch(() => ({ saved: null, blobStored: false }));
+
+      if (loadedProject) {
+        await markProjectExported(loadedProject.id).catch(() => {});
+      }
+
+      triggerBlobDownload(mp4Result.blob, mp4Result.fileName);
+      setLastExportResult({
+        format: 'mp4',
+        fileName: mp4Result.fileName,
+        byteSize: mp4Result.byteSize,
+        summary: mp4Result.verificationSummary,
+        blobStored,
+      });
+      toast({
+        title: 'MP4 video exported',
+        description: mp4Result.verificationSummary,
+        variant: blobStored ? 'success' : 'warning',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'MP4 export failed.';
+      setExportError(msg);
+      if (!controller.signal.aborted) {
+        toast({ title: 'MP4 export failed', description: msg, variant: 'error' });
+      }
+    } finally {
+      mp4AbortRef.current = null;
+      setExportingFormat(null);
+      setMp4Progress(0);
+      setMp4StatusText('');
+    }
+  };
+
   return (
     <PageTransition className="space-y-5">
       {/* Studio Action Toolbar */}
@@ -824,12 +939,7 @@ export function MotionStudioPage() {
           >
             {orderedCharacters.map((character) => {
               const active = selectedCharacter === character.id;
-              const shortLabel =
-                character.id === 'robot'
-                  ? 'Robot'
-                  : character.id === 'cartoon'
-                    ? 'Cartoon'
-                    : 'Skeleton';
+              const shortLabel = getCharacterShortLabel(character.id);
               return (
                 <button
                   key={character.id}
@@ -1034,12 +1144,7 @@ export function MotionStudioPage() {
               >
                 {orderedCharacters.map((character) => {
                   const active = selectedCharacter === character.id;
-                  const shortLabel =
-                    character.id === 'robot'
-                      ? 'Robot'
-                      : character.id === 'cartoon'
-                        ? 'Cartoon'
-                        : 'Skeleton';
+                  const shortLabel = getCharacterShortLabel(character.id);
                   return (
                     <button
                       key={character.id}
@@ -1082,20 +1187,43 @@ export function MotionStudioPage() {
         >
           {/* Left Panel: Original Video + Pose Overlay */}
           <Card className={cn('overflow-hidden', isFullscreen && 'flex flex-col')}>
-            <div className="flex h-12 items-center justify-between gap-2 border-b border-border bg-surface/40 px-4">
+            <div className="flex flex-wrap min-h-12 items-center justify-between gap-2 border-b border-border bg-surface/40 px-4 py-2">
               <div className="flex items-center gap-2">
                 <ScanLine className="h-4 w-4 text-primary" aria-hidden="true" />
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                  Original Video &amp; Pose
+                  Original Video
                 </h2>
+                {sequence ? (
+                  <span
+                    className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground ring-1 ring-border"
+                    data-testid="original-sync-time"
+                  >
+                    {formatPlaybackTime(currentTimeMs)}
+                  </span>
+                ) : null}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {stats ? (
                   <Badge variant={stats.delegate === 'GPU' ? 'success' : 'secondary'}>
                     <Cpu className="h-3 w-3" aria-hidden="true" />
                     {stats.delegate}
                   </Badge>
                 ) : null}
+                <Button
+                  type="button"
+                  variant={mirrorVideo ? 'secondary' : 'outline'}
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={!video}
+                  aria-label="Mirror original video left and right"
+                  aria-pressed={mirrorVideo}
+                  data-testid="toggle-mirror-btn"
+                  onClick={() => setMirrorVideo((prev) => !prev)}
+                  title="Mirror left/right orientation"
+                >
+                  <FlipHorizontal2 className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">Mirror</span>
+                </Button>
                 <Button
                   type="button"
                   variant={showOverlay ? 'secondary' : 'outline'}
@@ -1124,12 +1252,12 @@ export function MotionStudioPage() {
 
             <div
               className={cn(
-                'relative w-full bg-zinc-950',
+                'relative w-full overflow-hidden bg-zinc-950',
                 isFullscreen ? 'min-h-[240px] flex-1' : 'aspect-video',
               )}
             >
               {video ? (
-                <>
+                <div className={cn('relative h-full w-full', mirrorVideo && '-scale-x-100')}>
                   <video
                     ref={videoElRef}
                     src={video.objectUrl}
@@ -1149,7 +1277,7 @@ export function MotionStudioPage() {
                     aria-label="Pose skeleton overlay canvas"
                     data-testid="pose-overlay-canvas"
                   />
-                </>
+                </div>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center bg-[#FAF9FF] px-6 text-center">
                   <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary ring-1 ring-border-accent">
@@ -1166,26 +1294,51 @@ export function MotionStudioPage() {
 
           {/* Right Panel: Interactive 3D Preview */}
           <Card className={cn('overflow-hidden', isFullscreen && 'flex flex-col')}>
-            <div className="flex h-12 items-center justify-between gap-2 border-b border-border bg-surface/40 px-4">
+            <div className="flex flex-wrap min-h-12 items-center justify-between gap-2 border-b border-border bg-surface/40 px-4 py-2">
               <div className="flex items-center gap-2">
                 <Box className="h-4 w-4 text-primary" aria-hidden="true" />
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                  3D Preview
+                  Generated Animation
                 </h2>
+                {sequence ? (
+                  <span
+                    className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground ring-1 ring-border"
+                    data-testid="generated-sync-time"
+                  >
+                    {formatPlaybackTime(currentTimeMs)}
+                  </span>
+                ) : null}
               </div>
-              <span className="text-[11px] font-medium text-muted-foreground">
-                {selectedCharacter === 'skeleton'
-                  ? sequence
-                    ? 'Real 3D skeleton'
-                    : '3D Skeleton'
-                  : selectedCharacter === 'robot'
-                    ? sequence
-                      ? 'Retargeted · Unit-M Robot'
-                      : 'Unit-M Robot'
-                    : sequence
-                      ? 'Retargeted · Shibu Cartoon'
-                      : 'Shibu Cartoon'}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={view360Active ? 'default' : 'outline'}
+                  className={cn(
+                    'h-7 px-2.5 text-[11px]',
+                    view360Active && 'bg-primary text-white shadow-[var(--shadow-xs)]',
+                  )}
+                  aria-pressed={view360Active}
+                  aria-label="Toggle 360 degree view"
+                  data-testid="toggle-360-btn"
+                  onClick={() => setView360Active((prev) => !prev)}
+                >
+                  <Orbit className="h-3 w-3" aria-hidden="true" />
+                  360° View
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-[11px]"
+                  aria-label="Reset view"
+                  data-testid="toolbar-reset-view-btn"
+                  onClick={() => handleSelectCameraPreset('default')}
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">Reset View</span>
+                </Button>
+              </div>
             </div>
 
             <div className={cn('w-full', isFullscreen ? 'min-h-[240px] flex-1' : 'aspect-video')}>
@@ -1203,6 +1356,12 @@ export function MotionStudioPage() {
                   selectedCharacter={selectedCharacter}
                   minVisibility={smoothing.minVisibility}
                   pixelRatioCap={settings.performance.pixelRatioCap}
+                  view360Active={view360Active}
+                  activePreset={activeCameraPreset}
+                  presetTrigger={cameraPresetTrigger}
+                  onSelectPreset={handleSelectCameraPreset}
+                  onUserOrbit={handleUserOrbit}
+                  onCameraSnapshotGetter={handleCameraSnapshotGetter}
                 />
               </Suspense>
             </div>
@@ -1649,18 +1808,117 @@ export function MotionStudioPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Export Motion Dialog (JSON + Verified Animated GLB Only) */}
-      <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
+      {/* Export Motion Dialog (JSON + Verified Animated GLB + H.264 MP4 Video) */}
+      <Dialog
+        open={exportDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && exportingFormat === 'mp4') {
+            mp4AbortRef.current?.abort();
+          }
+          setExportDialogOpen(open);
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Export Motion</DialogTitle>
             <DialogDescription>
-              Download versioned JSON motion data or a reload-verified animated GLB file. Only
-              supported formats are shown.
+              Download versioned JSON motion data, a reload-verified animated GLB, or an H.264 MP4
+              video rendered at your current 3D camera angle.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-1">
+            {/* MP4 Video Export Card */}
+            <div className="space-y-3 rounded-xl border border-border-accent bg-surface/60 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Film className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <p className="text-sm font-semibold text-foreground">MP4 Video</p>
+                    <Badge variant="outline">30 FPS</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Renders{' '}
+                    {selectedCharacter === 'robot'
+                      ? 'Unit-M Robot'
+                      : selectedCharacter === 'cartoon'
+                        ? 'Shibu Cartoon'
+                        : selectedCharacter === 'realistic'
+                          ? 'Realistic Human'
+                          : '3D Skeleton'}{' '}
+                    at your current camera angle into an H.264 .mp4 file.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {exportingFormat === 'mp4' ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => mp4AbortRef.current?.abort()}
+                      data-testid="cancel-mp4-btn"
+                    >
+                      Cancel
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={Boolean(exportingFormat)}
+                      onClick={handleExportMp4}
+                      data-testid="export-mp4-btn"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Export MP4
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-muted-foreground">Resolution</span>
+                <div
+                  role="group"
+                  aria-label="MP4 export resolution"
+                  className="inline-flex items-center rounded-lg border border-border bg-white p-0.5"
+                >
+                  {(['720p', '1080p'] as const).map((res) => (
+                    <button
+                      key={res}
+                      type="button"
+                      disabled={Boolean(exportingFormat)}
+                      onClick={() => setMp4Resolution(res)}
+                      aria-pressed={mp4Resolution === res}
+                      data-testid={`mp4-res-${res}`}
+                      className={cn(
+                        'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        mp4Resolution === res
+                          ? 'bg-primary text-white shadow-[var(--shadow-xs)]'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {res === '720p' ? '720p HD' : '1080p Full HD'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {exportingFormat === 'mp4' ? (
+                <div className="space-y-1.5" data-testid="mp4-export-progress">
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{mp4StatusText}</span>
+                    <span className="tabular-nums">{mp4Progress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-border">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-150"
+                      style={{ width: `${mp4Progress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             {/* JSON Export Card */}
             <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface/40 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
@@ -1702,7 +1960,9 @@ export function MotionStudioPage() {
                       ? 'Unit-M Robot'
                       : selectedCharacter === 'cartoon'
                         ? 'Shibu Cartoon'
-                        : 'compatible character rig'}{' '}
+                        : selectedCharacter === 'realistic'
+                          ? 'Realistic Human'
+                          : 'compatible character rig'}{' '}
                     with embedded animation tracks and verifies via GLTFLoader reload.
                   </p>
                 </div>
@@ -1721,8 +1981,8 @@ export function MotionStudioPage() {
 
               {selectedCharacter === 'skeleton' ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs text-muted-foreground">
-                  <span>GLB export requires Unit-M Robot or Shibu Cartoon.</span>
-                  <div className="flex items-center gap-1.5">
+                  <span>GLB export requires Unit-M Robot, Shibu Cartoon, or Realistic Human.</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
@@ -1740,6 +2000,15 @@ export function MotionStudioPage() {
                       onClick={() => setSelectedCharacter('cartoon')}
                     >
                       Use Cartoon
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-[11px]"
+                      onClick={() => setSelectedCharacter('realistic')}
+                    >
+                      Use Realistic Human
                     </Button>
                   </div>
                 </div>
@@ -1764,9 +2033,11 @@ export function MotionStudioPage() {
                 <div className="flex items-center gap-1.5 font-semibold text-foreground">
                   <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
                   <span>
-                    {lastExportResult.format === 'glb'
-                      ? 'GLB verified & downloaded'
-                      : 'JSON exported & downloaded'}
+                    {lastExportResult.format === 'mp4'
+                      ? 'MP4 video verified & downloaded'
+                      : lastExportResult.format === 'glb'
+                        ? 'GLB verified & downloaded'
+                        : 'JSON exported & downloaded'}
                   </span>
                 </div>
                 <p className="text-foreground">

@@ -45,3 +45,5 @@ export {
   type ToastOptions,
   type ToastVariant,
 } from './toast';
+export { SplineScene, type SplineSceneProps } from './splite';
+export { Spotlight, type SpotlightProps } from './spotlight';
