@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Brand & Surface Palette */
+  --color-background: #FFFFFF;
+  --color-foreground: #18181B;
+
+  --color-surface: #F5F3FF;
+  --color-surface-elevated: #FAF9FF;
+  --color-surface-muted: #F4F4F5;
+
+  --color-primary: #7C3AED;
+  --color-primary-hover: #6D28D9;
+  --color-primary-active: #5B21B6;
+  --color-primary-foreground: #FFFFFF;
+
+  --color-secondary: #A78BFA;
+  --color-secondary-foreground: #18181B;
+
+  --color-muted: #F4F4F5;
+  --color-muted-foreground: #52525B;
+
+  --color-accent: #F5F3FF;
+  --color-accent-foreground: #5B21B6;
+
+  --color-border: #E4E4E7;
+  --color-border-strong: #D4D4D8;
+  --color-border-accent: #DDD6FE;
+  --color-ring: #7C3AED;
+
+  --color-card: #FFFFFF;
+  --color-card-foreground: #18181B;
+
+  /* Semantic Status Colors (AA contrast on white/tinted surfaces) */
+  --color-destructive: #DC2626;
+  --color-destructive-surface: #FEF2F2;
+  --color-destructive-border: #FECACA;
+  --color-destructive-foreground: #FFFFFF;
+
+  --color-success: #047857;
+  --color-success-surface: #ECFDF5;
+  --color-success-border: #A7F3D0;
+
+  --color-warning: #B45309;
+  --color-warning-surface: #FFFBEB;
+  --color-warning-border: #FDE68A;
+
+  /* Radius Scale */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+
+  /* Subtle Elevation Shadows */
+  --shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-sm: 0 2px 6px rgba(24, 24, 27, 0.05), 0 1px 2px rgba(24, 24, 27, 0.03);
+  --shadow-md: 0 8px 24px rgba(24, 24, 27, 0.07), 0 2px 6px rgba(24, 24, 27, 0.04);
+  --shadow-lg: 0 16px 40px rgba(24, 24, 27, 0.12), 0 4px 12px rgba(24, 24, 27, 0.05);
+}
+
+:root {
+  color-scheme: light;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle indeterminate progress animation */
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-progress-indeterminate {
+  animation: progress-indeterminate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-progress-indeterminate {
+    animation: none;
+    transform: translateX(0);
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
+/* Clean minimal scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4D4D8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A1A1AA;
+}
